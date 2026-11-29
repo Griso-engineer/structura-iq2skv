@@ -174,7 +174,9 @@
       if (mode !== 'elev') gStruct.append(sv('line', { x1: X(a.x), y1: Y(a.y), x2: X(b.x), y2: Y(b.y), class: isModel ? 'el' : 'el ghost' },
         sv('title', {}, `Barre ${k + 1} — ${S.secProps(e).label}`)));
       if (isModel && opt.labels) {
-        gLab.append(sv('text', { x: (X(a.x) + X(b.x)) / 2 + 6, y: (Y(a.y) + Y(b.y)) / 2 - 6, class: 'nlab' }, String(k + 1)));
+        // numéro sous la barre quand une charge répartie verticale est dessinée au-dessus (arcs, treillis)
+        const under = (model.dispLoads || []).some(dl => (dl.dir || 'g') !== 'l' && dl.dir !== 'gx' && dl.elems.includes(k + 1));
+        gLab.append(sv('text', { x: (X(a.x) + X(b.x)) / 2 + (under ? -4 : 6), y: (Y(a.y) + Y(b.y)) / 2 + (under ? 13 : -6), class: 'nlab', 'text-anchor': under ? 'middle' : 'start' }, String(k + 1)));
       }
     });
 
@@ -345,7 +347,8 @@
 
   function drawLoads(g, model, X, Y) {
     const nodes = model.nodes;
-    const qmax = Math.max(1e-9, ...(model.eloads || []).filter(l => l.type !== 'point').map(l => Math.abs(+l.q || 0)));
+    // échelle des flèches : charges réparties des barres et charges réparties affichées (appliquées aux nœuds)
+    const qmax = Math.max(1e-9, ...(model.eloads || []).filter(l => l.type !== 'point').map(l => Math.abs(+l.q || 0)), ...(model.dispLoads || []).map(d => Math.abs(+d.q || 0)));
     const pmax = Math.max(1e-9, ...(model.eloads || []).filter(l => l.type === 'point').map(l => Math.abs(+l.q || 0)),
       ...(model.nloads || []).map(l => Math.max(Math.abs(+l.Fx || 0), Math.abs(+l.Fy || 0))));
     const stackUdl = {};
@@ -370,7 +373,45 @@
         labelOf[best[0]] = true;
       });
     }
+    // charges réparties verticales « appliquées aux nœuds » (arcs, treillis) : dessinées d'un seul tenant
+    // sur toute la ligne chargée, flèches régulièrement espacées, une seule étiquette lisible
+    for (const dl of model.dispLoads || []) {
+      const q = +dl.q || 0, dir = dl.dir || 'g';
+      if (!q || (dir !== 'g' && dir !== 'gp')) continue;
+      const segs = dl.elems.map(i => model.elems[i - 1]).filter(Boolean)
+        .map(e => [nodes[e.n1 - 1], nodes[e.n2 - 1]]).filter(([a, b]) => a && b)
+        .map(([a, b]) => [X(a.x), Y(a.y), X(b.x), Y(b.y)]);
+      if (!segs.length) continue;
+      const x0 = Math.min(...segs.map(s => Math.min(s[0], s[2]))), x1 = Math.max(...segs.map(s => Math.max(s[0], s[2])));
+      // ordonnée écran la plus haute de la ligne chargée à l'abscisse x
+      const topAt = x => {
+        let y = Infinity;
+        for (const [ax, ay, bx, by] of segs) {
+          const lo = Math.min(ax, bx), hi = Math.max(ax, bx);
+          if (x < lo - 1e-6 || x > hi + 1e-6) continue;
+          y = Math.min(y, hi - lo < 1e-6 ? Math.min(ay, by) : ay + (by - ay) * (x - ax) / (bx - ax));
+        }
+        return y;
+      };
+      const d = q < 0 ? -1 : 1, len = 18 + 22 * Math.abs(q) / qmax, base = 4;
+      const n = Math.max(2, Math.round((x1 - x0) / 30));
+      const tails = [];
+      for (let k = 0; k <= n; k++) {
+        const x = x0 + (x1 - x0) * k / n, y = topAt(x);
+        if (!isFinite(y)) continue;
+        const py = y - d * base;
+        arrow(g, x, py - d * len, x, py, 'load', 6);
+        tails.push([x, py - d * len]);
+      }
+      if (!tails.length) continue;
+      g.append(sv('polyline', { points: tails.map(p => p.join(',')).join(' '), class: 'load' }));
+      // étiquette au-dessus du point le plus haut des queues de flèches, centrée sur la portée
+      const ytop = Math.min(...tails.map(t => t[1])), xm = (x0 + x1) / 2;
+      g.append(sv('text', { x: xm, y: ytop - 20, class: 'lv', 'text-anchor': 'middle' }, `q = ${S.fmt(Math.abs(q))} kN/m${dir === 'gp' ? ' (proj.)' : ''}`));
+      g.append(sv('text', { x: xm, y: ytop - 7, class: 'lv', 'text-anchor': 'middle', style: 'font-size:9px;font-weight:400' }, 'appliquée aux nœuds'));
+    }
     for (const [li, ld] of udls.entries()) {
+      if (ld.virtual && (ld.dir === 'g' || ld.dir === 'gp')) continue;
       const e = model.elems[(ld.elem | 0) - 1];
       if (!e) continue;
       const a = nodes[e.n1 - 1], b = nodes[e.n2 - 1];
