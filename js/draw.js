@@ -133,6 +133,10 @@
       let vmax = 0;
       res.elems.forEach(e => e[D.key].forEach(v => (vmax = Math.max(vmax, Math.abs(v)))));
       const kd = vmax > 1e-9 ? 0.14 * span / vmax : 0;
+      // bruit numérique (arc funiculaire, treillis…) : diagramme nul en dessous de 10⁻⁶ de l'ordre de grandeur des efforts
+      let nmax = 0; res.elems.forEach(e => e.N.forEach(v => (nmax = Math.max(nmax, Math.abs(v)))));
+      const zero = Math.max(1e-6, 1e-6 * nmax * (D.key === 'M' ? span : 1));
+      if (vmax < zero) vmax = 0;
       dg = vmax < 1e-6 ? null : res.elems.map(e => {
         const n1 = nodes[e.i];
         const base = e.xs.map(x => [n1.x + x * e.c, n1.y + x * e.s]);
@@ -346,7 +350,7 @@
       ...(model.nloads || []).map(l => Math.max(Math.abs(+l.Fx || 0), Math.abs(+l.Fy || 0))));
     const stackUdl = {};
     // charge répartie des treillis : dessinée comme répartie, appliquée aux nœuds dans le calcul
-    const virt = (model.dispLoads || []).flatMap(dl => dl.elems.map(e => ({ elem: e, type: 'udl', dir: 'g', q: dl.q, virtual: true })));
+    const virt = (model.dispLoads || []).flatMap(dl => dl.elems.map(e => ({ elem: e, type: 'udl', dir: dl.dir || 'g', q: dl.q, virtual: true })));
     const udls = [...(model.eloads || []), ...virt];
     // une seule étiquette par groupe de barres portant la même charge (arcs, treillis…)
     const labelOf = {};

@@ -234,7 +234,11 @@
       sel('sec', 'Section de l\'arc', [['HEA200', 'HEA 200'], ['HEA300', 'HEA 300'], ['HEA400', 'HEA 400'], ['HEB300', 'HEB 300'], ['B200x800', 'GL24h 200×800'], ['BA50x100', 'BA 50×100']], 'HEA300')],
     arc: kind,
     build: p => {
-      const n = 16, nodes = [], elems = [], eloads = [];
+      /* L'arc est discrétisé en barres droites. Une charge répartie le long de ces barres les ferait
+         fléchir chacune entre ses nœuds (M = q·Δx²/8, absent d'un arc courbe) : la charge par projection
+         horizontale est donc appliquée aux nœuds (q·Δx), affichée comme répartie. Pour un arc parabolique,
+         le funiculaire de ces charges passe par les nœuds : M = 0 et V = 0, compression seule. */
+      const n = 24, nodes = [], elems = [], nloads = [];
       const sup = kind === 'enc' ? 'encastrement' : 'rotule';
       // un arc de cercle au-delà du demi-cercle ne retombe plus sur ses appuis : f est limitée à L/2
       if (p.forme === 'circ' && p.f > p.L / 2) p.f = p.L / 2;
@@ -242,11 +246,13 @@
       const y = x => p.forme === 'circ' ? Math.sqrt(Math.max(0, R * R - (x - p.L / 2) ** 2)) - (R - p.f) : 4 * p.f * x * (p.L - x) / p.L ** 2;
       for (let i = 0; i <= n; i++) {
         const x = p.L * i / n;
-        nodes.push({ x: +x.toFixed(4), y: +y(x).toFixed(4), sup: i === 0 ? sup : i === n ? (kind === 'tirant' ? 'appui' : sup) : 'libre' });
+        nodes.push({ x, y: y(x), sup: i === 0 ? sup : i === n ? (kind === 'tirant' ? 'appui' : sup) : 'libre' });
       }
-      for (let i = 1; i <= n; i++) { elems.push(beam(i, i + 1, p.sec, { rel2: kind === '3' && i === n / 2 })); eloads.push(udl(i, p.q, 'gp')); }
+      for (let i = 1; i <= n; i++) elems.push(beam(i, i + 1, p.sec, { rel2: kind === '3' && i === n / 2 }));
+      if (p.q) nodes.forEach((nd, i) => nloads.push({ node: i + 1, Fx: 0, Fy: +(p.q * p.L / n * (i === 0 || i === n ? 0.5 : 1)).toFixed(6), M: 0, fromQ: true }));
+      if (p.P) nloads.push({ node: n / 4 + 1, Fx: 0, Fy: p.P, M: 0 });
       if (kind === 'tirant') elems.push(bar(1, n + 1, 'R40'));
-      return { nodes, elems, nloads: p.P ? [{ node: n / 4 + 1, Fx: 0, Fy: p.P, M: 0 }] : [], eloads };
+      return { nodes, elems, nloads, eloads: [], dispLoads: p.q ? [{ q: p.q, dir: 'gp', elems: elems.slice(0, n).map((_, k) => k + 1) }] : [] };
     }
   });
   ARC('arc', 'Arc bi-articulé', '2');

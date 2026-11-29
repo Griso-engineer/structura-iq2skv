@@ -467,12 +467,16 @@
     const model = S.PRESET[p.appuis].build(pp);
     if (p.forme === 'circ' && pp.f !== p.f) p.f = pp.f;            // montée limitée au demi-cercle
     model.elems.forEach(e => Object.assign(e, custom(b, h, E)));
-    if (p.charge === 'demi') model.eloads = model.eloads.filter(l => l.type !== 'udl' || model.nodes[model.elems[l.elem - 1].n2 - 1].x <= L / 2 + 1e-6);
+    // charge sur la moitié gauche : charges nodales x < L/2, demi-charge au nœud de clé, rien au-delà
+    if (p.charge === 'demi') {
+      model.nloads = model.nloads.filter(l => !l.fromQ || model.nodes[l.node - 1].x <= L / 2 + 1e-6).map(l => (l.fromQ && Math.abs(model.nodes[l.node - 1].x - L / 2) < 1e-6 ? Object.assign({}, l, { Fy: l.Fy / 2 }) : l));
+      model.dispLoads = (model.dispLoads || []).map(d => Object.assign({}, d, { elems: d.elems.filter(k => model.nodes[model.elems[k - 1].n2 - 1].x <= L / 2 + 1e-6) }));
+    }
     const r = S.fem.solve(model);
     if (!r.ok) return { error: 'Système instable.' };
     /* Échantillons de l'axe : position, tangente exacte de la courbe (le modèle est une ligne brisée de
-       16 barres, dont la tangente saute de quelques degrés à chaque nœud), efforts projetés sur cette
-       tangente (N le long de l'axe, V selon la normale), abscisse curviligne. */
+       barres droites, dont la tangente saute de quelques degrés à chaque nœud), efforts N, V, M de la barre
+       rapportés à cette tangente (les charges étant nodales, ils sont ceux de l'arc courbe), abscisse curviligne. */
     const f = p.f, Rc = (L * L / 4 + f * f) / (2 * f), yc = f - Rc;
     const tangent = (x, y) => {
       if (p.forme === 'circ') { const tx = y - yc, ty = -(x - L / 2), l = Math.hypot(tx, ty); return [tx / l, ty / l]; }
@@ -486,8 +490,7 @@
         const px = n1.x + e.c * x, py = n1.y + e.s * x;
         if (smp.length) sCum += Math.hypot(px - smp[smp.length - 1].x, py - smp[smp.length - 1].y);
         const [tc, ts] = tangent(px, py);
-        const gx = e.N[k] * e.c + e.V[k] * e.s, gy = e.N[k] * e.s - e.V[k] * e.c;   // effort résultant (repère global)
-        smp.push({ x: px, y: py, c: tc, s: ts, N: gx * tc + gy * ts, V: gx * ts - gy * tc, M: e.M[k], sc: sCum });
+        smp.push({ x: px, y: py, c: tc, s: ts, N: e.N[k], V: e.V[k], M: e.M[k], sc: sCum });
       });
     });
     const S_ = sCum, ymax = Math.max(...smp.map(q => q.y));
@@ -546,7 +549,9 @@
       dev = Math.max(dev, Math.min(d, Math.PI - d) * 180 / Math.PI);
     });
     const checks = [funi
-      ? { label: 'Charge funiculaire : trajectoires de compression parallèles à l\'axe (écart maximal à plus d\'une épaisseur des appuis)', val: `${S.fmt(dev, 2)}°`, ok: dev < 1 }
+      ? (p.appuis === 'arc-3art'
+        ? { label: 'Charge funiculaire, arc isostatique : trajectoires de compression parallèles à l\'axe (écart maximal à plus d\'une épaisseur des appuis)', val: `${S.fmt(dev, 2)}°`, ok: dev < 1 }
+        : { label: 'Charge funiculaire, arc hyperstatique : écart des trajectoires à l\'axe, dû à la flexion créée par le raccourcissement élastique de l\'arc', val: `${S.fmt(dev, 2)}°`, ok: true })
       : { label: 'Charge non funiculaire : écart des trajectoires de compression à l\'axe (loin des appuis)', val: `${S.fmt(dev, 1)}°`, ok: true },
       { label: 'Excentricité maximale de la ligne des pressions e = M/N (noyau central : h/6)', val: `${S.fmt(eMax * 100, 1)} cm / ${S.fmt(h / 6 * 100, 1)} cm`, ok: eMax <= h / 6 + 1e-9 }];
     return { F, outline, supports: sups, h, L, dsep: d => Math.max(h / (d * 0.28), L / 300),
