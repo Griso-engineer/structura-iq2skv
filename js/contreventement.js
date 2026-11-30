@@ -144,7 +144,8 @@
     [0, nx].forEach(i => s.push([...P(i, 0, 0), ...P(i, 1, 1), 'k'], [...P(i, 1, 0), ...P(i, 0, 1), 'k']));
     [0, 1].forEach(j => [0, nx - 1].forEach(i => s.push([...P(i, j, 0), ...top(i + 1, j), 'k'], [...P(i + 1, j, 0), ...top(i, j), 'k'])));
     // remèdes dans le plan de toiture
-    if (variant === 'plan') [0, nx - 1].forEach(i => s.push([...top(i, 0), ...top(i + 1, 1), 'k'], [...top(i + 1, 0), ...top(i, 1), 'k']));
+    // poutre au vent : croix dans toutes les trames de toiture, y compris les trames centrales
+    if (variant === 'plan') for (let i = 0; i < nx; i++) s.push([...top(i, 0), ...top(i + 1, 1), 'k'], [...top(i + 1, 0), ...top(i, 1), 'k']);
     if (variant === 'diaph') s.push({ poly: [top(0, 0), ...Array.from({ length: nx - 1 }, (_, i) => top(i + 1, 0)), top(nx, 0), top(nx, 1), ...Array.from({ length: nx - 1 }, (_, i) => top(nx - 1 - i, 1)), top(0, 1)], cls: 'kf' });
     // vent sur le long pan
     for (let i = 1; i < nx; i++) { const [x, y, z] = P(i, 0, 1); arrow3(s, [x, y - 4.2, z], [x, y - 0.4, z]); }
