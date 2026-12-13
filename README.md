@@ -47,7 +47,6 @@ La navigation utilise des ancres (`#/solveur`), donc aucune règle de réécritu
 | `js/presets.js` | Modèles paramétriques du solveur |
 | `js/draw.js` | Rendu SVG du modèle, des charges, réactions et diagrammes |
 | `js/solver-ui.js` | Interface du solveur |
-| `js/influence.js` | Lignes d'influence et enveloppes de moments sous charges mobiles (bloc en bas du solveur) |
 | `js/secgeo.js` | Géométrie des sections polygonales : aire, inerties, axes principaux, W_el, W_pl, noyau central, moment statique |
 | `js/caracteristiques.js` | Onglet Caractéristiques des sections |
 | `js/cisaillement.js` | Onglet Cisaillement et torsion |
@@ -77,12 +76,12 @@ Trajectoires des contraintes principales : compression en bleu, traction en roug
 Tracé : intégration de Runge-Kutta 4 dans le champ de directions (signe du vecteur propre aligné sur le pas précédent), espacement régulier des lignes selon Jobard et Lefer, arrêt aux points singuliers (σ1 ≈ σ2). Les zones de perturbation (une hauteur h autour des appuis et des charges concentrées), où la théorie des poutres ne s'applique pas, sont hachurées.
 
 
-## Sections, cisaillement, torsion, lignes d'influence
+## Sections, cisaillement, torsion
 
 - **Caractéristiques des sections** : chaque forme est décrite par des contours polygonaux (cercles à 360 côtés), intégrés par les formules de Green. Axe neutre plastique par dichotomie sur l'aire, noyau central par antipolaires des sommets de l'enveloppe convexe. Vérifié : rectangle et triangle exacts, cercle à 0,04 % près, cornière 150×100×12 avec un angle d'axes principaux de 23,8°. Profilés sans congés de raccordement (écart de quelques % avec les catalogues).
-- **Cisaillement** : τ(z) = V·S(z)/(I·b(z)) calculé sur la géométrie réelle (rapports 3/2 pour le rectangle et 4/3 pour le cercle retrouvés).
+- **Cisaillement** : diagrammes de τ tracés sur le contour, perpendiculairement à chaque paroi. Âmes et sections pleines : V·S(z)/(I·b(z)) exact ; semelles minces : V·z_f·s/I ; tube mince : V·Rₘ²·sin θ/I (rapports 3/2 pour le rectangle et 4/3 pour le cercle retrouvés).
+- **Flexion simple** (onglet Sections) : parties comprimée et tendue sous M_y et sous M_z, axe neutre élastique incliné si I_yz ≠ 0.
 - **Torsion** : série de Saint-Venant pour le rectangle plein, πd⁴/32 pour le cercle, Bredt pour le caisson mince, Σbt³/3 pour les sections ouvertes. Torsion uniforme seulement, gauchissement non pris en compte.
-- **Lignes d'influence** : une charge unité de 1 kN parcourt les barres chargées du modèle (ou, à défaut, les barres peu inclinées) et le modèle complet est résolu pour chaque position (~140 résolutions). L'enveloppe combine P au pire endroit et q sur les zones de même signe.
 
 ## Avertissement
 

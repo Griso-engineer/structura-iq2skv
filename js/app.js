@@ -24,7 +24,7 @@
       el('section', { class: 'hero', style: 'padding:clamp(24px,6vh,80px) 0 clamp(28px,5vh,56px)' },
         el('h1', { class: 'hero-title', html: 'Comprendre<br>les structures<em>.</em>' }),
         el('div', { class: 'hero-meta', style: 'margin-top:22px' }, el('span', {}, 'Outil d\'aide à la conception'), el('i', {}, '•'), el('span', {}, 'Structures')),
-        el('p', { class: 'hero-lede' }, 'Comment une structure porte-t-elle, quelle portée peut-elle franchir, quelle hauteur lui donner ? Structura rassemble les grandes familles structurelles, un formulaire illustré, un solveur RDM interactif avec ses lignes d\'influence, les ordres de grandeur, les principes du contreventement, un comparateur carbone et les caractéristiques des sections, pour dessiner juste dès l\'esquisse.')),
+        el('p', { class: 'hero-lede' }, 'Comment une structure porte-t-elle, quelle portée peut-elle franchir, quelle hauteur lui donner ? Structura rassemble les grandes familles structurelles, un formulaire illustré, un solveur RDM interactif, les ordres de grandeur, les principes du contreventement, un comparateur carbone et les caractéristiques des sections, pour dessiner juste dès l\'esquisse.')),
       el('div', { class: 'home-grid' },
         card('01', 'typologies', 'Typologies', 'Poutres, treillis, sous-tendues, portiques, planchers, arcs, structures tendues, plissés, coques, gridshells.'),
         card('02', 'formulaire', 'Formulaire', 'Les cas de charge classiques, leurs diagrammes et leurs formules.'),

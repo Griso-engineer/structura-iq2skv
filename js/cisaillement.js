@@ -36,33 +36,124 @@
     return [{ z: z0, b: 0, S: 0, tau: 0 }, ...out, { z: z1, b: 0, S: 0, tau: 0 }];
   }
 
-  function drawShear(polys, P, prof, tmax) {
-    const W = 600, H = 360, m = 34;
+  /* Diagrammes de τ dessinés sur le contour de la section, perpendiculairement à chaque paroi (côté extérieur),
+     avec hachures, valeurs extrêmes et sens du flux de cisaillement (V vers le bas).
+     Âmes et sections pleines : τ(z) = V·S(z)/(I·b(z)) exact ; semelles minces : τ = V·z_f·s/I (s depuis le bord libre
+     ou depuis l'axe de symétrie pour le caisson) ; tube mince : τ = V·Rₘ²·|sin θ|/I. */
+  function drawShear(shape, d, polys, P, V, tmax) {
+    const W = 640, H = 440, mx = 120, my = 82, D = 58;
     const all = polys.filter(p => p.sign > 0).flatMap(p => p.pts);
     const ys = all.map(p => p[0]), zs = all.map(p => p[1]);
     const y0 = Math.min(...ys), y1 = Math.max(...ys), z0 = Math.min(...zs), z1 = Math.max(...zs);
-    const s = Math.min(250 / (y1 - y0), (H - 2 * m) / (z1 - z0));
-    const X = y => 30 + 125 + (y - (y0 + y1) / 2) * s, Y = z => H / 2 - (z - (z0 + z1) / 2) * s;
+    const s = Math.min((W - 2 * mx) / (y1 - y0), (H - 2 * my) / (z1 - z0));
+    const X = y => W / 2 + (y - (y0 + y1) / 2) * s, Y = z => H / 2 - (z - (z0 + z1) / 2) * s;
+    const kt = D / (tmax || 1), Vn = V * 1e3, I = P.Iy;
+    const tauAt = z => { const b = G().widthAt(polys, z); return b > 1e-9 ? Vn * G().staticAbove(polys, z, P.zg) / (I * b) : 0; };
     const g = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'diag sec-draw' });
-    g.append(sv('path', { d: polys.map(p => 'M' + p.pts.map(q => f1(X(q[0])) + ' ' + f1(Y(q[1]))).join('L') + 'Z').join(' '), class: 'sec-fill sec-edge2', 'fill-rule': 'evenodd' }));
-    g.append(sv('line', { x1: f1(X(y0) - 12), y1: f1(Y(P.zg)), x2: f1(X(y1) + 12), y2: f1(Y(P.zg)), class: 'sec-axis' }));
-    g.append(sv('text', { x: f1(X(y1) + 15), y: f1(Y(P.zg) + 4), class: 'sec-t' }, 'y'));
-    // V vertical sur la section
-    const xv = X(y0) - 26;
-    g.append(sv('path', { d: `M${f1(xv)} ${f1(Y(z1) + 10)} V${f1(Y(z0) - 10)} ${arrowHead(xv, Y(z0) - 10, Math.PI / 2, 7)}`, class: 'sh-v' }));
-    g.append(sv('text', { x: f1(xv + 6), y: f1(Y(z0) - 14), class: 'sh-vt' }, 'V'));
-    // diagramme τ(z) à droite, même échelle verticale
-    const xb = 340, kx = 160 / (tmax || 1);
-    g.append(sv('line', { x1: xb, y1: f1(Y(z1) - 8), x2: xb, y2: f1(Y(z0) + 8), class: 'sec-axis' }));
-    const pts = prof.map(p => [xb + p.tau * kx, Y(p.z)]);
-    g.append(sv('path', { d: `M${xb} ${f1(Y(prof[0].z))} ` + pts.map(p => `L${f1(p[0])} ${f1(p[1])}`).join(' ') + ` L${xb} ${f1(Y(prof[prof.length - 1].z))} Z`, class: 'sh-fill' }));
-    g.append(sv('path', { d: 'M' + pts.map(p => `${f1(p[0])} ${f1(p[1])}`).join(' L'), class: 'sh-line' }));
-    // repère du maximum
-    const pm = prof.reduce((a, b) => (b.tau > a.tau ? b : a), prof[0]);
-    g.append(sv('circle', { cx: f1(xb + pm.tau * kx), cy: f1(Y(pm.z)), r: 3.5, class: 'sh-dot' }));
-    g.append(sv('text', { x: f1(xb + pm.tau * kx + 8), y: f1(Y(pm.z) - 6), class: 'sec-t' }, `τmax = ${S.fmt(pm.tau, 1)} MPa`));
-    g.append(sv('text', { x: xb + 4, y: f1(Y(z1) - 12), class: 'sec-tq' }, 'τ(z) = V·S(z) / (I_y·b(z))'));
-    // liens horizontaux tiretés entre section et diagramme aux sauts de largeur
+    const lay = { dia: sv('g'), sec: sv('g'), fl: sv('g'), lab: sv('g') };
+    g.append(lay.dia, lay.sec, lay.fl, lay.lab);
+    lay.sec.append(sv('path', { d: polys.map(p => 'M' + p.pts.map(q => f1(X(q[0])) + ' ' + f1(Y(q[1]))).join('L') + 'Z').join(' '), class: 'sh-sec', 'fill-rule': 'evenodd' }));
+    // diagramme le long d'une paroi : pts = [[x, y, τ], …] sur le bord (écran), n = normale extérieure (écran)
+    const labels = [];
+    const wall = (pts, n, labelAt = 'max') => {
+      if (pts.length < 2) return;
+      const off = pts.map(([x, y, t]) => [x + n[0] * t * kt, y + n[1] * t * kt]);
+      lay.dia.append(sv('path', { d: `M${f1(pts[0][0])} ${f1(pts[0][1])} ` + off.map(p => `L${f1(p[0])} ${f1(p[1])}`).join(' ') + ` L${f1(pts[pts.length - 1][0])} ${f1(pts[pts.length - 1][1])} Z`, class: 'sh-area' }));
+      // hachures régulières, perpendiculaires à la paroi
+      let acc = 0, d = '';
+      for (let i = 1; i < pts.length; i++) {
+        acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        if (acc >= 9 || i === pts.length - 1) { acc = 0; if (pts[i][2] * kt > 1) d += `M${f1(pts[i][0])} ${f1(pts[i][1])} L${f1(off[i][0])} ${f1(off[i][1])} `; }
+      }
+      lay.dia.append(sv('path', { d, class: 'sh-hatch' }), sv('path', { d: 'M' + off.map(p => f1(p[0]) + ' ' + f1(p[1])).join('L'), class: 'sh-curve' }));
+      const iM = pts.reduce((a, p, i) => (p[2] > pts[a][2] ? i : a), 0);
+      if (labelAt && pts[iM][2] > 0.02 * tmax) labels.push([off[iM][0] + n[0] * 8, off[iM][1] + n[1] * 8, pts[iM][2], n]);
+    };
+    const lin = (a, b, n = 40) => [...Array(n + 1)].map((_, k) => a + (b - a) * k / n);
+    // flèches de flux le long d'une ligne moyenne (écran)
+    const flow = (xa, ya, xb, yb, nArr) => {
+      let dd = '';
+      const ang = Math.atan2(yb - ya, xb - xa), L = Math.hypot(xb - xa, yb - ya), m = Math.max(1, nArr || Math.round(L / 34));
+      for (let k = 0; k < m; k++) {
+        const t = (k + 0.5) / m, x = xa + (xb - xa) * t, y = ya + (yb - ya) * t, l = Math.min(14, L / m * 0.6);
+        dd += `M${f1(x - l / 2 * Math.cos(ang))} ${f1(y - l / 2 * Math.sin(ang))} L${f1(x + l / 2 * Math.cos(ang))} ${f1(y + l / 2 * Math.sin(ang))} ${arrowHead(x + l / 2 * Math.cos(ang), y + l / 2 * Math.sin(ang), ang, 4)} `;
+      }
+      lay.fl.append(sv('path', { d: dd, class: 'sh-flow' }));
+    };
+    // semelle mince horizontale : bords y de ya à yb, face extérieure z = ze, z_f = cote du feuillet moyen, n = ±1 (haut/bas)
+    // s mesuré depuis yFree (bord libre ou axe de symétrie), largeur de l'âme à la jonction : |y − yWeb| ≤ half
+    const flange = (ya, yb, ze, zf, up, tauOf) => {
+      const ptsF = lin(ya, yb, 60).map(y => [X(y), Y(ze), tauOf(y)]);
+      wall(ptsF, [0, up ? -1 : 1]);
+    };
+    const web = (za, zb, ye, right, tauOf) => {
+      const ptsW = lin(za, zb, 60).map(z => [X(ye), Y(z), tauOf(z)]);
+      wall(ptsW, [right ? 1 : -1, 0]);
+    };
+    const zfOf = z => Math.abs(z - P.zg);
+    if (shape === 'I' || shape === 'Id' || shape === 'T') {
+      // géométrie commune : semelle sup. [bs, ts] en haut, semelle inf. [bi, ti] (absente pour le Té), âme tw
+      const g0 = shape === 'I' ? { h: d.h, bs: d.b, ts: d.tf, bi: d.b, ti: d.tf, tw: d.tw, zb: -d.h / 2 }
+        : shape === 'Id' ? { h: d.h, bs: d.bs, ts: d.tfs, bi: d.bi, ti: d.tfi, tw: d.tw, zb: 0 }
+          : { h: d.h, bs: d.b, ts: d.tf, bi: 0, ti: 0, tw: d.tw, zb: 0 };
+      const zt = g0.zb + g0.h, zwT = zt - g0.ts, zwB = g0.zb + g0.ti, hw = g0.tw / 2;
+      const fl = (b, zf) => y => Vn * zfOf(zf) * Math.max(0, b / 2 - Math.max(Math.abs(y), hw)) / I;
+      flange(-g0.bs / 2, g0.bs / 2, zt, zt - g0.ts / 2, true, fl(g0.bs, zt - g0.ts / 2));
+      if (g0.bi > 0) flange(-g0.bi / 2, g0.bi / 2, g0.zb, g0.zb + g0.ti / 2, false, fl(g0.bi, g0.zb + g0.ti / 2));
+      const eps = 1e-6 * g0.h;
+      web(zwB + (g0.bi > 0 ? eps : 0), zwT - eps, hw, true, tauAt);
+      // flux : semelle sup. des bords vers l'âme, âme vers le bas, semelle inf. de l'âme vers les bords
+      const zmT = Y(zt - g0.ts / 2), zmB = Y(g0.zb + g0.ti / 2);
+      flow(X(-g0.bs / 2) + 4, zmT, X(-hw) - 3, zmT, 2); flow(X(g0.bs / 2) - 4, zmT, X(hw) + 3, zmT, 2);
+      flow(X(0), Y(zwT) + 4, X(0), Y(zwB) - 4, 4);
+      if (g0.bi > 0) { flow(X(-hw) - 3, zmB, X(-g0.bi / 2) + 4, zmB, 2); flow(X(hw) + 3, zmB, X(g0.bi / 2) - 4, zmB, 2); }
+    } else if (shape === 'caisson') {
+      const bm = d.b - d.tw, ztf = d.h / 2 - d.tf / 2;
+      // semelles : flux nul sur l'axe de symétrie, croissant vers les angles
+      const fl = y => Vn * ztf * Math.min(Math.abs(y), bm / 2) / I;
+      flange(-d.b / 2, d.b / 2, d.h / 2, ztf, true, fl);
+      flange(-d.b / 2, d.b / 2, -d.h / 2, -ztf, false, fl);
+      const zw = d.h / 2 - d.tf - 1e-6 * d.h, tw = z => tauAt(S.clamp(z, -zw, zw));
+      web(-d.h / 2, d.h / 2, d.b / 2, true, tw);
+      web(-d.h / 2, d.h / 2, -d.b / 2, false, tw);
+      const yl = X(-d.b / 2 + d.tw / 2), yr = X(d.b / 2 - d.tw / 2), zT = Y(ztf), zB = Y(-ztf);
+      flow(X(0) + 3, zT, yr - 4, zT, 3); flow(X(0) - 3, zT, yl + 4, zT, 3);
+      flow(yr, zT + 4, yr, zB - 4, 5); flow(yl, zT + 4, yl, zB - 4, 5);
+      flow(yr - 4, zB, X(0) + 3, zB, 3); flow(yl + 4, zB, X(0) - 3, zB, 3);
+    } else if (shape === 'tube') {
+      const Ro = d.d / 2, Rm = (d.d - d.t) / 2, cx = X(0), cy = Y(0);
+      for (const side of [1, -1]) {
+        const pts = lin(0, Math.PI, 90).map(th => [cx + side * Ro * s * Math.sin(th), cy - Ro * s * Math.cos(th), Vn * Rm * Rm * Math.sin(th) / I]);
+        // normale radiale variable : tracé point par point
+        const off = pts.map(([x, y, t], i) => { const th = Math.PI * i / 90, n = [side * Math.sin(th), -Math.cos(th)]; return [x + n[0] * t * kt, y + n[1] * t * kt]; });
+        lay.dia.append(sv('path', { d: `M${f1(pts[0][0])} ${f1(pts[0][1])} ` + off.map(p => `L${f1(p[0])} ${f1(p[1])}`).join(' ') + ' ' + pts.slice().reverse().map(p => `L${f1(p[0])} ${f1(p[1])}`).join(' ') + 'Z', class: 'sh-area' }));
+        lay.dia.append(sv('path', { d: pts.map((p, i) => i % 5 === 0 ? `M${f1(p[0])} ${f1(p[1])} L${f1(off[i][0])} ${f1(off[i][1])}` : '').join(' '), class: 'sh-hatch' }), sv('path', { d: 'M' + off.map(p => f1(p[0]) + ' ' + f1(p[1])).join('L'), class: 'sh-curve' }));
+        labels.push([off[45][0] + side * 8, off[45][1], pts[45][2], [side, 0]]);
+        // flux du haut vers le bas de chaque côté
+        let dd = '';
+        for (let k = 1; k < 6; k++) {
+          const th = Math.PI * k / 6, x = cx + side * Rm * s * Math.sin(th), y = cy - Rm * s * Math.cos(th);
+          const ang = Math.atan2(Math.sin(th), side * Math.cos(th));
+          dd += `M${f1(x - 6 * Math.cos(ang))} ${f1(y - 6 * Math.sin(ang))} L${f1(x + 6 * Math.cos(ang))} ${f1(y + 6 * Math.sin(ang))} ${arrowHead(x + 6 * Math.cos(ang), y + 6 * Math.sin(ang), ang, 4)} `;
+        }
+        lay.fl.append(sv('path', { d: dd, class: 'sh-flow' }));
+      }
+    } else {
+      // sections pleines symétriques : τ(z) reporté à partir des deux bords
+      const eps = 1e-6 * (z1 - z0), zsS = lin(z0 + eps, z1 - eps, 80);
+      for (const side of [1, -1]) {
+        const pts = zsS.map(z => { const b = G().widthAt(polys, z); return [X(side * b / 2), Y(z), tauAt(z)]; });
+        wall(pts, [side, 0], side > 0 ? 'max' : null);
+      }
+      flow(X(0), Y(z1) + 10, X(0), Y(z0) - 10, 4);
+    }
+    // valeurs
+    labels.forEach(([x, y, t, n]) => lay.lab.append(sv('text', { x: f1(x), y: f1(y + (n[1] > 0 ? 10 : n[1] < 0 ? -2 : 4)), class: 'sh-val', 'text-anchor': n[0] > 0 ? 'start' : n[0] < 0 ? 'end' : 'middle' }, `${S.fmt(t, 1)} MPa`)));
+    // axe neutre et effort tranchant
+    lay.dia.prepend(sv('line', { x1: f1(X(y0) - 8), y1: f1(Y(P.zg)), x2: f1(X(y1) + 8), y2: f1(Y(P.zg)), class: 'sec-axis' }));
+    const xv = 22;
+    lay.lab.append(sv('path', { d: `M${xv} ${f1(H / 2 - 40)} V${f1(H / 2 + 40)} ${arrowHead(xv, H / 2 + 40, Math.PI / 2, 7)}`, class: 'sh-v' }));
+    lay.lab.append(sv('text', { x: xv + 8, y: f1(H / 2 + 4), class: 'sh-vt' }, 'V'));
     return g;
   }
 
@@ -250,7 +341,7 @@
             k('τmax / τmoyen', S.fmt(pm.tau / tmoy, 2), st.shear === 'rect' ? 'rectangle : 3/2' : st.shear === 'cercle' ? 'cercle : 4/3' : st.shear === 'tube' ? 'tube mince : 2' : 'dépend de la forme'),
             k('τ au centre G', `${S.fmt(tG.tau, 1)} MPa`, 'sur l\'axe neutre'),
             k('Aire A / I_y', `${S.fmt(P.A / 100, 1)} cm²`, `I_y = ${S.fmtAuto(P.Iy / 1e4)} cm⁴`)),
-          drawShear(polys, P, prof, pm.tau),
+          el("div", { class: "sh-box" }, drawShear(st.shear, d, polys, P, st.V, pm.tau)),
           rows.length ? el('table', { class: 'tbl' }, el('tbody', {}, rows.map(r => el('tr', {}, el('td', {}, r[0]), el('td', {}, r[1]), el('td', { class: 'muted' }, r[2]))))) : null,
           el('p', { class: 'muted', style: 'font-size:12.5px' },
             'τ(z) = V·S(z) / (I_y·b(z)) : S(z) est le moment statique, par rapport à l\'axe neutre, de la partie de section située au-dessus de la cote z, b(z) la largeur de matière à cette cote. ',

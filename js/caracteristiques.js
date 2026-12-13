@@ -30,13 +30,15 @@
 
   /* Dessin de la section : contour, G, axes, axes principaux, noyau central, axe neutre plastique,
      cotes v et v′, et, si demandé, l'effort normal excentré avec l'axe neutre et la zone tendue. */
-  function drawSection(polys, P, st, onMove) {
-    const W = 560, H = 440, m = 64;
+  // échelle commune aux trois dessins (section, flexion y, flexion z), hauteur commune
+  const scaleOf = (polys) => { const all = polys.filter(p => p.sign > 0).flatMap(p => p.pts), ys = all.map(p => p[0]), zs = all.map(p => p[1]); return Math.min(230 / (Math.max(...ys) - Math.min(...ys)), 300 / (Math.max(...zs) - Math.min(...zs))); };
+  function drawSection(polys, P, st, onMove, s) {
+    const m = 60;
     const all = polys.filter(p => p.sign > 0).flatMap(p => p.pts);
     const ys = all.map(p => p[0]), zs = all.map(p => p[1]);
     const y0 = Math.min(...ys), y1 = Math.max(...ys), z0 = Math.min(...zs), z1 = Math.max(...zs);
-    const s = Math.min((W - 2 * m) / (y1 - y0), (H - 2 * m) / (z1 - z0));
-    const cy = W / 2 - ((y0 + y1) / 2 - P.yg) * s, cz = H / 2 + ((z0 + z1) / 2 - P.zg) * s;
+    const W = (y1 - y0) * s + m + 110, H = (z1 - z0) * s + 150;
+    const cy = m - (y0 - P.yg) * s, cz = 50 + (z1 - P.zg) * s;
     // coordonnées centrées sur G → écran
     const X = y => cy + y * s, Y = z => cz - z * s;
     const g = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'diag sec-draw' });
@@ -63,7 +65,7 @@
       }
     }
     // noyau central
-    if (P.kern.length > 2) g.append(sv('path', { d: 'M' + P.kern.map(q => f1(X(q[0])) + ' ' + f1(Y(q[1]))).join('L') + 'Z', class: 'sec-kern' }));
+    if (st.ecc && P.kern.length > 2) g.append(sv('path', { d: 'M' + P.kern.map(q => f1(X(q[0])) + ' ' + f1(Y(q[1]))).join('L') + 'Z', class: 'sec-kern' }));
     g.append(sv('path', { d: pathOf(polys), class: 'sec-edge' }));
     // axes centraux y (horizontal) et z (vertical)
     const ext = 18;
@@ -111,6 +113,59 @@
     return { svg: g, ecc };
   }
 
+  /* Flexion simple autour de y (axe = 'y') ou de z (axe = 'z') : partie comprimée en bleu, partie tendue en rouge,
+     axe neutre élastique passant par G (incliné si I_yz ≠ 0 : flexion déviée) et diagramme linéaire des contraintes. */
+  function drawBending(polys, P, axe, s) {
+    const m = 30;
+    const sh = polys.map(p => ({ pts: p.pts.map(q => [q[0] - P.yg, q[1] - P.zg]), sign: p.sign }));
+    const all = sh.filter(p => p.sign > 0).flatMap(p => p.pts);
+    const ys = all.map(p => p[0]), zs = all.map(p => p[1]);
+    const y0 = Math.min(...ys), y1 = Math.max(...ys), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    // place réservée au diagramme : à droite pour M_y, en dessous pour M_z
+    const W = (y1 - y0) * s + 2 * m + (axe === "y" ? 80 : 30), H = (z1 - z0) * s + 150;
+    const cx = m - y0 * s, cz = 50 + z1 * s;
+    const X = y => cx + y * s, Y = z => cz - z * s;
+    const path = list => list.map(p => 'M' + p.pts.map(q => f1(X(q[0])) + ' ' + f1(Y(q[1]))).join('L') + 'Z').join(' ');
+    // σ ∝ a·y + b·z (> 0 : compression) ; M_y comprime le haut, M_z comprime la droite
+    const [a, b] = axe === 'y' ? [-P.Iyz, P.Iz] : [P.Iy, -P.Iyz];
+    const g = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'diag sec-draw' });
+    g.append(sv('path', { d: path(G().clip(sh, a, b, 0)), class: 'sec-comp', 'fill-rule': 'evenodd' }));
+    g.append(sv('path', { d: path(G().clip(sh, -a, -b, 0)), class: 'sec-tens', 'fill-rule': 'evenodd' }));
+    g.append(sv('path', { d: path(sh), class: 'sec-edge' }));
+    // axe neutre : a·y + b·z = 0
+    const n = Math.hypot(a, b), d = [-b / n, a / n], L = Math.max(y1 - y0, z1 - z0) * 0.75;
+    g.append(sv('line', { x1: f1(X(-d[0] * L)), y1: f1(Y(-d[1] * L)), x2: f1(X(d[0] * L)), y2: f1(Y(d[1] * L)), class: 'sec-na' }));
+    g.append(sv('circle', { cx: f1(cx), cy: f1(cz), r: 3.5, class: 'sec-g' }));
+    const oblique = Math.abs(P.Iyz) > 1e-6 * Math.max(P.Iy, P.Iz);
+    if (axe === 'y') {
+      // diagramme σ(z) à droite de la section
+      const xb = X(y1) + 48, k = 32 / Math.max(z1, -z0);
+      if (!oblique) {
+        g.append(sv('path', { d: `M${f1(xb)} ${f1(Y(z1))} h${f1(z1 * k)} L${f1(xb)} ${f1(cz)} Z`, class: "sec-comp sec-sd" }));
+        g.append(sv('path', { d: `M${f1(xb)} ${f1(Y(z0))} h${f1(z0 * k)} L${f1(xb)} ${f1(cz)} Z`, class: "sec-tens sec-sd" }));
+        g.append(sv('line', { x1: f1(xb), y1: f1(Y(z1) - 6), x2: f1(xb), y2: f1(Y(z0) + 6), class: 'sec-dim' }));
+        g.append(sv('text', { x: f1(xb), y: f1(Y(z1) - 8), class: 'sec-tq', 'text-anchor': 'middle' }, 'compression'));
+        g.append(sv('text', { x: f1(xb), y: f1(Y(z0) + 16), class: 'sec-tq', 'text-anchor': 'middle' }, 'traction'));
+      }
+      // moment M_y : double flèche horizontale (vecteur moment selon y)
+      const ym = Y(z0) + 30;
+      g.append(sv('path', { d: `M${f1(cx - 34)} ${f1(ym)} H${f1(cx + 30)} M${f1(cx + 22)} ${f1(ym - 5)} L${f1(cx + 30)} ${f1(ym)} L${f1(cx + 22)} ${f1(ym + 5)} M${f1(cx + 16)} ${f1(ym - 5)} L${f1(cx + 24)} ${f1(ym)} L${f1(cx + 16)} ${f1(ym + 5)}`, class: 'sec-mv' }));
+      g.append(sv('text', { x: f1(cx + 36), y: f1(ym + 4), class: 'sec-t' }, 'M_y'));
+    } else {
+      const yb = Y(z0) + 52, k = 40 / Math.max(y1, -y0);
+      if (!oblique) {
+        g.append(sv('path', { d: `M${f1(X(y1))} ${f1(yb)} v${f1(y1 * k)} L${f1(cx)} ${f1(yb)} Z`, class: 'sec-comp sec-sd' }));
+        g.append(sv('path', { d: `M${f1(X(y0))} ${f1(yb)} v${f1(y0 * k)} L${f1(cx)} ${f1(yb)} Z`, class: 'sec-tens sec-sd' }));
+        g.append(sv('line', { x1: f1(X(y0) - 6), y1: f1(yb), x2: f1(X(y1) + 6), y2: f1(yb), class: 'sec-dim' }));
+      }
+      const xm = X(y1) + 22;
+      g.append(sv('path', { d: `M${f1(xm)} ${f1(cz + 34)} V${f1(cz - 30)} M${f1(xm - 5)} ${f1(cz - 22)} L${f1(xm)} ${f1(cz - 30)} L${f1(xm + 5)} ${f1(cz - 22)} M${f1(xm - 5)} ${f1(cz - 16)} L${f1(xm)} ${f1(cz - 24)} L${f1(xm + 5)} ${f1(cz - 16)}`, class: 'sec-mv' }));
+      g.append(sv('text', { x: f1(xm), y: f1(cz - 36), class: 'sec-t', 'text-anchor': 'middle' }, 'M_z'));
+    }
+    if (oblique) g.append(sv('text', { x: W / 2, y: H - 8, class: 'sec-tq', 'text-anchor': 'middle' }, 'flexion déviée : axe neutre incliné (I_yz ≠ 0)'));
+    return el('figure', { class: 'sec-fig', style: `flex:${W} 1 0` }, g, el('figcaption', {}, axe === 'y' ? 'Flexion autour de y' : 'Flexion autour de z'));
+  }
+
   S.pages.sections = function (root) {
     const SH = G().SHAPES;
     const st = Object.assign({ shape: 'I', dims: {}, mat: 'acier', ecc: false, ey: 0, ez: 0 }, S.store.get('sections', {}));
@@ -145,11 +200,13 @@
       if (!polys.length) { dom.draw.append(el('p', { class: 'note' }, 'Ajoutez au moins un rectangle plein.')); return; }
       const P = G().props(polys);
       if (!(P.A > 0) || !(P.Iy > 0) || !(P.Iz > 0)) { dom.draw.append(el('p', { class: 'note' }, 'Géométrie invalide : vérifiez les dimensions (les vides doivent rester intérieurs).')); return; }
-      const out = drawSection(polys, P, st, ([y, z]) => { st.ey = y; st.ez = z; later(); });
-      dom.draw.append(out.svg, el('div', { class: 'lc-legend sec-legend' },
-        el('span', { class: 'k kern' }, 'noyau central'), el('span', { class: 'k pl' }, 'axe neutre plastique (ANP)'),
+      const sc = scaleOf(polys);
+      const out = drawSection(polys, P, st, ([y, z]) => { st.ey = y; st.ez = z; later(); }, sc);
+      dom.draw.append(el('div', { class: 'sec-trio' }, el('figure', { class: 'sec-fig', style: `flex:${out.svg.viewBox.baseVal.width} 1 0` }, out.svg, el('figcaption', {}, 'Section')), drawBending(polys, P, 'y', sc), drawBending(polys, P, 'z', sc)),
+        el('div', { class: 'lc-legend sec-legend' }, el('span', { class: 'k cp' }, 'partie comprimée'), el('span', { class: 'k tn' }, 'partie tendue'), el('span', { class: 'k na' }, 'axe neutre élastique'),
+        st.ecc ? el('span', { class: 'k kern' }, 'noyau central') : null, el('span', { class: 'k pl' }, 'axe neutre plastique (ANP)'),
         Math.abs(P.theta) > 0.005 && Math.abs(Math.abs(P.theta) - Math.PI / 2) > 0.005 ? el('span', { class: 'k pr' }, 'axes principaux u, v') : null,
-        st.ecc ? el('span', { class: 'k tn' }, 'zone tendue') : null));
+        null));
 
       const cm2 = P.A / 100, cm4 = v => v / 1e4, cm3 = v => v / 1e3;
       const m = S.MATERIALS[st.mat], kgm = P.A * 1e-6 * m.rho * 1000 / 9.81;
