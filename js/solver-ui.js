@@ -97,7 +97,11 @@
         el('span', {}, el('i', { style: 'background:var(--neg)' }), 'Négatif · compression'),
         el('span', {}, el('i', { style: 'background:var(--react)' }), 'Réactions'),
         el('span', {}, el('i', { style: 'background:var(--load)' }), 'Charges'),
-        el('span', {}, 'Survolez un diagramme pour lire les valeurs ; glissez un nœud pour le déplacer.'))
+        el('span', {}, 'Survolez un diagramme pour lire les valeurs ; glissez un nœud pour le déplacer.')),
+      // lignes d'influence : calculées seulement quand le bloc est ouvert
+      dom.inflBox = el('details', { class: 'infl', open: !!st.inflOpen, ontoggle: e => { st.inflOpen = e.target.open; save(); if (st.inflOpen) influenceLater(0); } },
+        el('summary', {}, el('span', { class: 'infl-h' }, 'Lignes d\'influence et enveloppes'), el('small', { class: 'muted' }, 'déplacer une charge unité sur la structure : réactions, M, V, N en une section ; effet des charges mobiles')),
+        dom.infl = el('div', { class: 'infl-body' }))
     );
 
     root.append(el('div', { class: 'page wide' },
@@ -288,6 +292,17 @@
 
   // ------------------------------------------------------------------ calcul et affichage
   let raf = 0;
+  // lignes d'influence : recalcul différé (plusieurs dizaines de résolutions) et jamais pendant le glisser d'un nœud
+  let inflTimer = 0;
+  function influenceLater(delay = 350) {
+    clearTimeout(inflTimer);
+    inflTimer = setTimeout(() => {
+      if (!dom || !dom.infl || !st.inflOpen || frozen || !document.body.contains(dom.infl)) return;
+      if (!st.res || !st.res.ok) { dom.infl.innerHTML = ''; dom.infl.append(el('p', { class: 'status err' }, 'Le modèle doit être stable pour tracer les lignes d\'influence.')); return; }
+      st.infl = st.infl || {};
+      S.influence.panel(dom.infl, effModel(), st.infl, save);
+    }, delay);
+  }
   function changed() {
     if (raf) return;
     raf = requestAnimationFrame(() => { raf = 0; update(); save(); });
@@ -329,6 +344,7 @@
     dom.status.textContent = `Équilibre global : charges ΣFy = ${S.fmt(-ly, 1)} kN ↓ · réactions ΣRy = ${S.fmt(ry, 1)} kN ↑ · ΣFx = ${S.fmt(lx, 1)} kN, ΣRx = ${S.fmt(rx, 1)} kN ${errEq < 1e-6 * (1 + Math.abs(ly) + Math.abs(lx)) ? '✓' : '⚠'}`;
     renderKpis(res);
     renderArc(res, model);
+    influenceLater();
   }
 
   // Vérification du flambement dans le plan pour les arcs (méthode D. Bitar, CTICM)
