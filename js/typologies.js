@@ -132,6 +132,22 @@
       efficiency());
   }
 
+  // Introduction : un ordre de toutes les structures (d'après J. et M. Schlaich)
+  function orderSection() {
+    return el('section', { class: 'sch-sec' },
+      el('header', { class: 'fam-head' }, el('span', { class: 'num' }, '→'), el('h2', {}, 'Un ordre des structures'),
+        el('p', {}, "Au centre, les trois modes : compression en haut, flexion à gauche, traction en bas. Les deux moitiés se répondent de part et d'autre d'un axe miroir : l'arc et le câble, la voûte et la toiture suspendue, la coupole et la cuvette. En s'éloignant du centre, on passe des systèmes linéaires aux surfaces de translation puis aux surfaces de révolution. À droite, les formes qui associent compression et traction.")),
+      el('figure', { class: 'sch-order-fig' }, S.schOrder(),
+        el('figcaption', {}, "Noir : éléments comprimés ou fléchis ; bleu : éléments tendus (câbles, membranes). D'après J. et M. Schlaich, Lightweight Structures.")));
+  }
+  // Fin de page : des ponts aux structures spatiales
+  function evolutionSection() {
+    return el('section', { class: 'sch-sec' },
+      el('header', { class: 'fam-head' }, el('span', { class: 'num' }, '→'), el('h2', {}, 'Évolutions'),
+        el('p', {}, "En dissolvant la poutre en barres comprimées et tendues, puis en confiant la portée à la forme, les structures s'allègent. Les ponts évoluent vers l'arc ou le câble ; les structures spatiales vers la coque ou la membrane. Plus elles sont légères, plus elles deviennent sensibles aux charges dissymétriques et au vent.")),
+      S.schEvolution());
+  }
+
   S.pages.typologies = function (root, sub) {
     const list = el('div');
     const count = el('small');
@@ -180,12 +196,13 @@
 
     root.append(el('div', { class: 'page' },
       S.blockHead('01', 'Typologies structurelles', 'Les grandes familles de systèmes porteurs : comment ils transmettent les charges, leurs portées et élancements selon le matériau, leurs qualités, leurs limites et quelques ouvrages de référence.'),
+      orderSection(),
       modes(),
       el('header', { class: 'fam-head cat-head' }, el('span', { class: 'num' }, '→'), el('h2', {}, 'Le catalogue'), el('p', {}, 'Les typologies classées par famille, avec leurs portées et élancements par matériau.')),
       el('div', { class: 'filters' },
         el('input', { class: 'search', type: 'search', placeholder: 'Rechercher (ex. bow-string, Munich, coque)…', value: filt.q, oninput: e => { filt.q = e.target.value; render(); } }),
         famChips, matChips, count),
-      list, effSection()));
+      list, effSection(), evolutionSection()));
     render();
 
     const t = S.TYPOLOGIES.find(x => x.id === sub[0]);

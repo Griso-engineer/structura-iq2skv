@@ -802,3 +802,45 @@ svg.icon .hid { stroke: none; fill: none; }
 .lc-svg .lc-hinge { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; }
 .lc-svg .lc-crack { fill: rgba(226, 70, 63, .22); stroke: none; }
 .lc-svg .lc-arc60 { fill: none; stroke: #b0781f; stroke-width: 2; stroke-dasharray: 6 4; }
+
+/* ===================== Typologies : ordre des structures et évolutions (d'après Schlaich) ===================== */
+.sch-sec { margin: 8px 0 40px; }
+.sch-order-fig { margin: 0; }
+.sch-order-fig svg { display: block; width: 100%; max-width: 860px; height: auto; margin: 0 auto; }
+.sch-order-fig figcaption, .sch-pair figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; max-width: 760px; }
+.sch-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+.sch-pair figure { margin: 0; border-top: 1px solid var(--line); padding-top: 12px; }
+.sch-pair svg { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; }
+@media (max-width: 760px) { .sch-pair { grid-template-columns: minmax(0, 1fr); } }
+svg.sch path, svg.sch line, svg.sch circle { vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+svg.sch text { font-family: var(--font); }
+svg.sch .sch-b { fill: var(--paper-2); stroke: var(--ink); stroke-width: 1.1; }
+svg.sch .sch-k { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+svg.sch .sch-k1 { fill: none; stroke: var(--ink); stroke-width: 0.7; }
+svg.sch .sch-k2 { fill: none; stroke: var(--ink); stroke-width: 2.2; }
+svg.sch .sch-t { fill: none; stroke: var(--c-coral); stroke-width: 1; }
+svg.sch .sch-t2 { fill: none; stroke: var(--c-coral); stroke-width: 2; }
+svg.sch .sch-tb { fill: none; stroke: var(--c-coral); stroke-width: 0.8; opacity: 0.3; }
+svg.sch .sch-tb2 { fill: none; stroke: var(--c-coral); stroke-width: 0.6; opacity: 0.55; }
+svg.sch .sch-s { fill: none; stroke: var(--ink); stroke-width: 0.9; }
+svg.sch .sch-g { fill: none; stroke: #a9a8a2; stroke-width: 0.7; }
+svg.sch .sch-g2 { fill: none; stroke: #9a9994; stroke-width: 0.6; }
+svg.sch .sch-f { fill: #eceae5; stroke: var(--ink); stroke-width: 0.9; }
+svg.sch .sch-f2 { fill: #d4d3cd; stroke: var(--ink); stroke-width: 0.9; }
+svg.sch .sch-mf { fill: #e9e8e3; stroke: #e9e8e3; stroke-width: 0.6; }
+svg.sch .sch-mft { fill: #e2ecfd; stroke: #e2ecfd; stroke-width: 0.6; }
+svg.sch .sch-rock { fill: #dddcd6; stroke: var(--muted); stroke-width: 0.8; }
+svg.sch .sch-q { fill: none; stroke: var(--load); stroke-width: 1; }
+svg.sch .sch-ring { fill: none; stroke: var(--line); stroke-width: 1; }
+svg.sch .sch-ray { stroke: var(--line); stroke-width: 0.8; }
+svg.sch .sch-sep { fill: none; stroke: var(--ink); stroke-width: 0.9; }
+svg.sch .sch-halo { fill: var(--paper); }
+svg.sch .sch-core { fill: var(--paper); stroke: var(--ink); stroke-width: 1.2; }
+svg.sch .sch-fork, svg.sch .sch-axis { fill: none; stroke: var(--muted); stroke-width: 0.9; }
+svg.sch .sch-lab { font-size: 9.5px; fill: var(--ink-2); }
+svg.sch .sch-ringlab { font-size: 8.5px; font-weight: 700; letter-spacing: 0.14em; fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 4px; }
+svg.sch .sch-core-l { font-size: 9px; font-weight: 800; letter-spacing: 0.1em; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 3px; }
+svg.sch .sch-core-t { fill: var(--c-coral); }
+svg.sch .sch-sect { font-size: 11px; font-weight: 700; fill: var(--ink); }
+svg.sch .sch-sect2 { font-size: 9.5px; fill: var(--muted); }
+svg.sch .sch-forkl { font-size: 9.5px; fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
